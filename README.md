@@ -12,7 +12,7 @@ Album art is fetched over validated HTTPS from the iTunes Search API, decoded on
 
 - **Live Apple Music now-playing data from iPhone** via Apple Media Service (AMS) over BLE
 - **Any display via ESP32** — reference rendering for a 128×160 ST7735 TFT, with a clear display layer to adapt for any other screen
-- **128×160 ST7735 TFT** UI with clock, track counter, progress bar, elapsed/remaining time, and play/pause state
+- **128×160 TFT** UI with clock, track counter, progress bar, elapsed/remaining time, and play/pause state
 - **Background artwork pipeline** — network fetch, streaming JPEG decode, and theme extraction run in a dedicated FreeRTOS task, so the 40 ms scroll/progress updates never stall
 - **Album artwork** fetched from iTunes Search API over TLS and decoded on the ESP32 straight from the network stream, with no full-image buffer to allocate
 - **Validated HTTPS** for both the iTunes lookup and the artwork download using the ESP32 built-in CA certificate bundle
@@ -81,7 +81,7 @@ The sketch uses the ESP32's default hardware SPI pins (the `Adafruit_ST7735` con
 4. Start playing music on the iPhone. The screen shows the track details, then fetches and displays the cover art and applies its colour theme.
 5. Use the onboard **BOOT** button:
    - **Short press:** toggle play/pause
-   - **Long press (~0.6 s):** next track
+   - **Long press:** next track
 6. If the connection drops, the board clears the screen, returns to pairing mode, and advertises again automatically.
 
 > If pairing gets stuck, choose “Forget This Device” on the iPhone and reset the ESP32. BLE bonds are stored in NVS.
@@ -119,18 +119,6 @@ Notifications arrive on the NimBLE task. The first bytes identify the entity/att
 | 1 (Queue) | 0 | index | `track = value + 1` |
 | 1 (Queue) | 1 | count | `total = value` |
 | 2 (Track) | 0 / 1 / 2 / 3 | artist / album / title / duration | Stored; metadata changes are flagged with a 250 ms debounce |
-
-### Rendering Pipeline (`loop`)
-
-- **Debounce:** metadata changes are only processed after 250 ms of quiet, coalescing the burst of AMS updates per track change.
-- **Album cache:** a key of `artist|album` skips re-fetching the cover and re-theming when consecutive tracks share an album.
-- **Two-pass draw:** text and status render immediately; the cover request is handed to the background task, and when the result arrives the screen is repainted with the new theme and artwork.
-- **Background cover task:** a dedicated FreeRTOS task pinned to core 0 performs the HTTPS lookup, streams the artwork directly into the JPEG decoder and 66×66 canvas, and extracts the theme. The display loop never waits on the network or decoder, and no full-size JPEG buffer is allocated in RAM.
-- **Latest request wins:** each cover request carries an epoch; if the song changes before an old fetch finishes, the stale result is discarded and only the newest album is rendered.
-- **Refresh cadence (unchanged, never blocked by artwork):**
-  - Every 40 ms: scrolling text lines and progress bar
-  - Every 500 ms: clock, time labels, queue counter, play/pause icon
-  - Loop delay: 20 ms
 
 ### Album Art & Theme
 
