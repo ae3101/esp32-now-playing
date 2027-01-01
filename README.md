@@ -30,7 +30,7 @@ Album art is fetched over validated HTTPS from the iTunes Search API, decoded on
 |---|---|
 | ESP32 Dev Module | Any standard ESP32 board with BLE + WiFi |
 | ST7735 1.8" TFT | 160×128, green tab (`INITR_GREENTAB`) |
-| Jumper wires | — |
+| Jumper wires | F-Female (or soldered on) |
 | Onboard BOOT button | GPIO 0, no extra wiring needed |
 
 ### Wiring
