@@ -1,3 +1,4 @@
+// Apple Music now-playing display via ESP32 (reference build: ST7735 128x160 TFT)
 // Board: ESP32 Dev Module, Partition Scheme: Huge APP
 #include <WiFi.h>
 #include <WiFiClientSecure.h>

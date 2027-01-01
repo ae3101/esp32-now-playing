@@ -1,12 +1,17 @@
-# ESP32 Now-Playing Display
+# ESP32 Apple Music Now-Playing Display
 
-An ESP32 + ST7735 desktop now-playing screen for iPhone. The board pairs over BLE as a tiny HID media device named **“Keychain”**, connects to Apple's Media Service (AMS), and mirrors the current track's title, artist, album, artwork, progress, and playback state in near real time.
+**Apple Music → ESP32 → any display.**
+
+Display what's playing in **Apple Music** on **any screen or display** using an **ESP32**. The board pairs with an iPhone over BLE as a tiny HID media device named **“Keychain”**, connects to Apple's Media Service (AMS) for Apple Music, and mirrors the current track's title, artist, album, artwork, progress, and playback state in near real time.
+
+The included UI is built for a 128×160 ST7735 TFT, but the ESP32 side only produces drawing calls — swap or adapt the display driver layer to drive any screen (larger TFT, OLED, e-ink, LED matrix, HDMI display, etc.).
 
 Album art is fetched over validated HTTPS from the iTunes Search API, decoded on-device, and used to generate a matching colour theme for the whole screen. The project is built on the **Arduino IDE for simplicity and robustness**, and the UI stays responsive while artwork loads in the background.
 
 ## Features
 
-- **Live iPhone now-playing data** via Apple Media Service (AMS) over BLE
+- **Live Apple Music now-playing data from iPhone** via Apple Media Service (AMS) over BLE
+- **Any display via ESP32** — reference rendering for a 128×160 ST7735 TFT, with a clear display layer to adapt for any other screen
 - **128×160 ST7735 TFT** UI with clock, track counter, progress bar, elapsed/remaining time, and play/pause state
 - **Background artwork pipeline** — network fetch, streaming JPEG decode, and theme extraction run in a dedicated FreeRTOS task, so the 40 ms scroll/progress updates never stall
 - **Album artwork** fetched from iTunes Search API over TLS and decoded on the ESP32 straight from the network stream, with no full-image buffer to allocate
