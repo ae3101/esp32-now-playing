@@ -4,9 +4,9 @@
 
 Display what's playing in **Apple Music** on **any screen or display** using an **ESP32**. The board pairs with an iPhone over BLE as a tiny HID media device named **“Keychain”**, connects to Apple's Media Service (AMS) for Apple Music, and mirrors the current track's title, artist, album, artwork, progress, and playback state in near real time.
 
-The included UI is built for a 128×160 ST7735 TFT, but the ESP32 side only produces drawing calls — swap or adapt the display driver layer to drive any screen (larger TFT, OLED, e-ink, LED matrix, HDMI display, etc.).
+The included UI is built for a 128×160 ST7735 TFT (but can robustly be adjusted to any other resolution)
 
-Album art is fetched over validated HTTPS from the iTunes Search API, decoded on-device, and used to generate a matching colour theme for the whole screen. The project is built on the **Arduino IDE for simplicity and robustness**, and the UI stays responsive while artwork loads in the background.
+Album art is fetched over validated HTTPS from the iTunes Search API, decoded on--device, and used to generate a matching colour theme for the whole screen. The project is built on the **Arduino IDE for simplicity and robustness**, and the UI stays responsive while artwork loads in the background.
 
 ## Features
 
@@ -48,7 +48,7 @@ The sketch uses the ESP32's default hardware SPI pins (the `Adafruit_ST7735` con
 | GND | GND |
 | LED / BL | 3V3 (or via a transistor/backlight driver) |
 
-> The sketch constructs `Adafruit_ST7735 tft(5, 16, 17);` and applies `ST77XX_MADCTL = 0xA0` after `setRotation(1)` to correct the red/blue channel order for that rotation.
+> The sketch constructs `Adafruit_ST7735 tft(5, 16, 17);` and applies `ST77XX_MADCTL = 0xA0` after `setRotation(1)` to correct the red/blue channel order for that rotation if switched then change color encoding.
 
 ## Software Setup (Arduino IDE)
 
