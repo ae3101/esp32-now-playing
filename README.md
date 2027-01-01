@@ -8,8 +8,8 @@ Album art is fetched over validated HTTPS from the iTunes Search API, decoded on
 
 - **Live iPhone now-playing data** via Apple Media Service (AMS) over BLE
 - **128×160 ST7735 TFT** UI with clock, track counter, progress bar, elapsed/remaining time, and play/pause state
-- **Background artwork pipeline** — network fetch, JPEG decode, and theme extraction run in a dedicated FreeRTOS task, so the 40 ms scroll/progress updates never stall
-- **Album artwork** fetched from iTunes Search API over TLS and JPEG-decoded on the ESP32
+- **Background artwork pipeline** — network fetch, streaming JPEG decode, and theme extraction run in a dedicated FreeRTOS task, so the 40 ms scroll/progress updates never stall
+- **Album artwork** fetched from iTunes Search API over TLS and decoded on the ESP32 straight from the network stream, with no full-image buffer to allocate
 - **Validated HTTPS** for both the iTunes lookup and the artwork download using the ESP32 built-in CA certificate bundle
 - **Adaptive colour theme** derived from the dominant colour of the cover art, with automatic contrast handling
 - **Smart text layout** — short lines are centred, long lines scroll as a marquee; artist line is faux-bolded
@@ -120,7 +120,7 @@ Notifications arrive on the NimBLE task. The first bytes identify the entity/att
 - **Debounce:** metadata changes are only processed after 250 ms of quiet, coalescing the burst of AMS updates per track change.
 - **Album cache:** a key of `artist|album` skips re-fetching the cover and re-theming when consecutive tracks share an album.
 - **Two-pass draw:** text and status render immediately; the cover request is handed to the background task, and when the result arrives the screen is repainted with the new theme and artwork.
-- **Background cover task:** a dedicated FreeRTOS task pinned to core 0 performs the HTTPS lookup, artwork download, JPEG decode into a 66×66 canvas, and theme extraction. The display loop never waits on the network or decoder.
+- **Background cover task:** a dedicated FreeRTOS task pinned to core 0 performs the HTTPS lookup, streams the artwork directly into the JPEG decoder and 66×66 canvas, and extracts the theme. The display loop never waits on the network or decoder, and no full-size JPEG buffer is allocated in RAM.
 - **Latest request wins:** each cover request carries an epoch; if the song changes before an old fetch finishes, the stale result is discarded and only the newest album is rendered.
 - **Refresh cadence (unchanged, never blocked by artwork):**
   - Every 40 ms: scrolling text lines and progress bar
@@ -131,7 +131,7 @@ Notifications arrive on the NimBLE task. The first bytes identify the entity/att
 
 1. `drawCover()` searches `https://itunes.apple.com/search?media=music&entity=song&limit=1&term=<artist + title>` using `WiFiClientSecure` with the built-in CA certificate bundle (`useBuiltinCACertBundle()`), validating the server certificate and hostname.
 2. The first result's `artworkUrl100` is rewritten to `66x66bb` and downloaded over HTTPS from Apple's CDN, again with certificate validation, capped at 20 KB.
-3. `TJpg_Decoder` decodes the JPEG into the 66×66 `GFXcanvas16` through the `drawBlock` callback.
+3. `TJpg_Decoder` decodes the JPEG straight from the HTTPS stream into the 66×66 `GFXcanvas16` using a stream input callback, so the image is never buffered in full.
 4. `computeTheme()` quantises all 4,356 pixels into 4×4×4 RGB buckets, finds the most common bucket, averages its colour, and computes luminance:
    - Dark backgrounds get light text; light backgrounds get dark text
    - Mid-bright backgrounds (luminance 115–160) are darkened to 115
@@ -158,7 +158,7 @@ Notifications arrive on the NimBLE task. The first bytes identify the entity/att
 - Text block: 154 px wide off-screen strip rendered at x = 3; lines wider than 150 px marquee-scroll (1.5 s pause, 1 px per 35 ms, looping with a 30 px gap).
 - Progress bar: 148 px inner width; the leading column blends between background and ink based on the sub-pixel fraction for smooth motion.
 - Playback indicator: shows a pause icon while playing and a play triangle while paused.
-- Cover area errors (No WiFi, HTTP error, no match, bad data, oversized image, decode error, memory error) are shown in red inside the cover region and retried on the next metadata update.
+- Cover area errors (No WiFi, HTTP error, no match, bad data, oversized image, decode error) are shown in red inside the cover region and retried on the next metadata update.
 
 ### Text Sanitisation
 

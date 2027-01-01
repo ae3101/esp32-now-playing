@@ -124,9 +124,51 @@ void message(const char* text) {
   tft.print(text);
 }
 
-bool drawBlock(int16_t x, int16_t y, uint16_t w, uint16_t h, uint16_t* px) {
-  work.drawRGBBitmap(x, y, px, w, h);
-  return true;
+struct JpegInput {
+  Stream* stream;
+  size_t left;
+};
+
+size_t jpegRead(JDEC* jd, uint8_t* buf, size_t len) {
+  JpegInput* in = (JpegInput*)jd->device;
+  if (len > in->left) len = in->left;
+  if (len == 0) return 0;
+  size_t got = 0;
+  if (buf) {
+    while (got < len) {
+      size_t n = in->stream->readBytes(buf + got, len - got);
+      if (n == 0) break;
+      got += n;
+    }
+  } else {
+    uint8_t tmp[64];
+    while (got < len) {
+      size_t want = len - got;
+      if (want > sizeof(tmp)) want = sizeof(tmp);
+      size_t n = in->stream->readBytes(tmp, want);
+      if (n == 0) break;
+      got += n;
+    }
+  }
+  in->left -= got;
+  return got;
+}
+
+int jpegOutput(JDEC*, void* bitmap, JRECT* rect) {
+  uint16_t w = rect->right - rect->left + 1;
+  uint16_t h = rect->bottom - rect->top + 1;
+  work.drawRGBBitmap(rect->left, rect->top, (uint16_t*)bitmap, w, h);
+  return 1;
+}
+
+// Decode straight from the HTTP stream: no full-image buffer to allocate
+JRESULT decodeJpeg(Stream* stream, size_t size) {
+  JpegInput in = {stream, size};
+  JDEC jdec = {};
+  jdec.swap = false;
+  JRESULT r = jd_prepare(&jdec, jpegRead, TJpgDec.workspace, sizeof(TJpgDec.workspace), &in);
+  if (r == JDR_OK) r = jd_decomp(&jdec, jpegOutput, 0);
+  return r;
 }
 
 // The screen fonts only have plain English characters
@@ -255,10 +297,13 @@ String drawCover(const String& query) {
       return "Web " + String(code);
     }
     JsonDocument doc;
-    DeserializationError err = deserializeJson(doc, http.getString());
-    http.end();
-    if (err) return "Bad data";
+    DeserializationError err = deserializeJson(doc, *http.getStreamPtr());
+    if (err) {
+      http.end();
+      return "Bad data";
+    }
     url = doc["results"][0]["artworkUrl100"] | "";
+    http.end();
   }
   if (url.length() == 0) return "No match";
   url.replace("100x100bb", "66x66bb");
@@ -281,15 +326,8 @@ String drawCover(const String& query) {
       http.end();
       return "Img size";
     }
-    uint8_t* jpg = (uint8_t*)malloc(size);
-    if (!jpg) {
-      http.end();
-      return "Memory";
-    }
     String result = "Img data";
-    if (http.getStreamPtr()->readBytes(jpg, size) == (size_t)size &&
-        TJpgDec.drawJpg(0, 0, jpg, size) == JDR_OK) result = "";
-    free(jpg);
+    if (decodeJpeg(http.getStreamPtr(), (size_t)size) == JDR_OK) result = "";
     http.end();
     return result;
   }
@@ -300,6 +338,10 @@ void coverTask(void*) {
     CoverRequest* req = nullptr;
     if (xQueueReceive(coverReqQueue, &req, portMAX_DELAY) != pdTRUE) continue;
     CoverResult* res = new CoverResult();
+    if (!res) {
+      delete req;
+      continue;
+    }
     res->epoch = req->epoch;
     res->key = req->key;
     work.fillScreen(0);
@@ -515,13 +557,12 @@ void setup() {
   applyTheme(computeTheme(nullptr));
   tft.setTextWrap(false);
   pinMode(BUTTON_PIN, INPUT_PULLUP);
-  TJpgDec.setCallback(drawBlock);
 
   coverReqQueue = xQueueCreate(1, sizeof(CoverRequest*));
   coverResQueue = xQueueCreate(1, sizeof(CoverResult*));
   commandQueue = xQueueCreate(4, sizeof(uint8_t));
-  xTaskCreatePinnedToCore(coverTask, "cover", 20480, nullptr, 1, nullptr, 0);
-  xTaskCreatePinnedToCore(commandTask, "command", 8192, nullptr, 1, nullptr, 0);
+  xTaskCreatePinnedToCore(coverTask, "cover", 12288, nullptr, 1, nullptr, 0);
+  xTaskCreatePinnedToCore(commandTask, "command", 4096, nullptr, 1, nullptr, 0);
 
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
